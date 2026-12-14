@@ -1,0 +1,198 @@
+---
+title: "M05-Visualizing Data with Tables for MSDM CEP"
+author: "Leeann Lewis-Waddell"
+date: today
+format:
+  html:
+    theme: cosmo
+    code-tools: true
+    toc: true
+    toc-depth: 4
+    number-sections: true
+    code-link: true
+    embed-resources: true
+    output-file: index.html
+editor: visual
+execute:
+  freeze: auto
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(gt)
+library(gtExtras)
+library(dplyr)
+
+pizza <- pizzaplace |>
+  mutate(
+    hour  = as.integer(substr(time, 1, 2)),
+    month = as.integer(substr(date, 6, 7)),
+    type  = tools::toTitleCase(type)
+  )
+
+total_revenue <- sum(pizza$price)
+```
+
+# Essay: What I Learned About Tables
+
+::: callout-note
+## Prompt 1
+
+> Write a short essay on the following:
+>
+> -   Summarize what you learned from the videos you watched.
+> -   What did you like about the gt and gtExtra packages demonstrated in the videos?
+> -   How do tables complement charts for data visualization?
+> -   Under what circumstances would you prefer to use tables rather than charts to visualize data?
+:::
+
+## What I Learned From the Videos
+
+Two tutorials covered the basics. Rich Iannone's *Making Beautiful Tables with {gt}* builds a table one layer at a time: a title and subtitle with `tab_header()`, row labels in the stub, cleaner column labels, number formatting, column widths, a source note, footnotes, cell styling, a stubhead label, a custom font, and finally `data_color()` to shade values. Emmanuel Teitelbaum's *Make a Table with the gt Package* follows a similar path with Census household income data by quintile: `cols_label()`, `fmt_currency()`, `tab_source_note()`, column widths and fonts, `cols_align()`, darker borders with `tab_options()`, and `gtsave()` to export the table as an image. He also names the six parts of a gt table: header, column labels, stub head, stub, body, and footer.
+
+Tom Mock's conversation on *R for the Rest of Us* focused on design, not just code. Using crop yield data, he walked through table design guidelines: separate the header from the body, keep dividers subtle, highlight outliers with conditional `tab_style()`, right-align numbers and left-align text, round to one or two decimals, and group similar rows. His main advice was to start from gt's defaults and change only what helps the reader.
+
+Greg Martin's five minute {gtExtras} video showed two quick wins. `gt_plt_summary()` turned the iris data into a summary table with distributions, means, medians, and missing values. He then grouped mtcars by cylinder, stored each group's mpg values in a list column, and used `gt_plt_dist()` and `gt_theme_guardian()` to draw a small distribution in every row.
+
+## What I Liked About {gt} and {gtExtras}
+
+I liked that {gt} treats a table as a set of named parts, so every change has a clear function. From Tom Mock, I liked that styling can follow the data, such as turning negative changes red automatically instead of formatting cells by hand. With {gtExtras}, I liked that one function adds a sparkline, bar, or distribution to every row, and that themes modeled on FiveThirtyEight, the New York Times, and The Guardian give a finished look in one line.
+
+## How Tables Complement Charts
+
+Charts show the shape of the data, such as a trend, a peak, or a gap between groups. Tables give the exact values behind that shape. Used together, the chart tells the audience *what* is happening and the table lets them check *how much*. {gtExtras} blurs the line by placing small charts directly beside the numbers, so one table can do both jobs.
+
+## When I Would Choose a Table Over a Chart
+
+I would use a table when:
+
+1.  The audience needs exact values, such as revenue, prices, or click rates.
+2.  I am comparing several measures with different units across the same groups.
+3.  Readers will look up specific rows rather than scan for one overall pattern.
+4.  The output goes into a written report where precision matters more than a quick glance.
+
+# Descriptive Statistics Table
+
+::: callout-note
+## Prompt 2
+
+> Use the data for your MSDM CEP. If you don't have data yet, use the "pizzaplace" dataset, which is built-in data available within the gt package.
+>
+> Pick some variables relevant to your Analytics Objectives and share some descriptive statistics using gt and gtExtra functions together to show numbers and small charts in one table. This table can be presented for your presentation. In this table, incorporate the following at a minimum.
+>
+> -   Add titles and subtitles to the tables
+> -   Give labels to the stub head.
+> -   Relabel the variable names in the table to make them easier to understand.
+> -   Add source notes.
+> -   Add footnotes.
+> -   Add a spanner column label.
+> -   Format numbers with 2 decimal places and currency signs, if applicable.
+> -   If applicable, color a column or row with numeric data.
+> -   Use additional functions as needed for your data.
+:::
+
+@tbl-pizza summarizes pizza sales by category using the `pizzaplace` dataset[^1].
+
+[^1]: `pizzaplace` ships with the {gt} package. Each row is one pizza sold in 2015 at a single restaurant.
+
+```{r}
+#| label: tbl-pizza
+#| tbl-cap: "Pizza sales by category, 2015"
+#| code-fold: true
+#| code-overflow: wrap
+#| code-summary: "Show table code"
+
+# Wrangle: one row per category with list columns for the small charts
+pizza_summary <- pizza |>
+  group_by(type) |>
+  summarise(
+    pizzas    = n(),
+    orders    = n_distinct(id),
+    revenue   = sum(price),
+    avg_price = mean(price),
+    hours     = list(hour),
+    .groups = "drop"
+  ) |>
+  left_join(
+    pizza |>
+      group_by(type, month) |>
+      summarise(rev = sum(price), .groups = "drop") |>
+      group_by(type) |>
+      summarise(monthly = list(rev)),
+    by = "type"
+  ) |>
+  mutate(share = revenue / sum(revenue), share_bar = share * 100) |>
+  arrange(desc(revenue)) |>
+  select(type, pizzas, orders, revenue, share, share_bar, avg_price, monthly, hours)
+
+pizza_summary |>
+  gt(rowname_col = "type") |>
+  tab_header(
+    title = md("**Where the Revenue Comes From**"),
+    subtitle = paste0(
+      "Sales by pizza category at one restaurant, January to December 2015 | Total revenue: ",
+      scales::dollar(total_revenue, accuracy = 0.01)
+    )
+  ) |>
+  tab_stubhead(label = "Pizza Category") |>
+  cols_label(
+    pizzas    = "Pizzas Sold",
+    orders    = "Orders",
+    revenue   = "Total Revenue",
+    share     = "Share",
+    share_bar = "",
+    avg_price = "Avg. Price",
+    monthly   = "Monthly Revenue",
+    hours     = "Sales by Hour"
+  ) |>
+  tab_spanner(label = "Volume", columns = c(pizzas, orders)) |>
+  tab_spanner(label = "Revenue", columns = c(revenue, share, share_bar, avg_price)) |>
+  tab_spanner(label = "2015 Patterns", columns = c(monthly, hours)) |>
+  fmt_number(columns = c(pizzas, orders), decimals = 0) |>
+  fmt_currency(columns = c(revenue, avg_price), currency = "USD", decimals = 2) |>
+  fmt_percent(columns = share, decimals = 2) |>
+  gt_theme_538() |>
+  data_color(columns = revenue, palette = c("#FFF4E0", "#E07A1F")) |>
+  gt_plt_bar_pct(column = share_bar, scaled = TRUE, fill = "#E07A1F") |>
+  gt_plt_sparkline(column = monthly, type = "shaded", same_limit = TRUE,
+                   palette = c("#7A3E00", "#7A3E00", "#B22222", "#2E7D32", "#F5D7B5")) |>
+  gt_plt_dist(column = hours, type = "histogram", bw = 1,
+              fill_color = "#E07A1F", line_color = "#7A3E00") |>
+  cols_align(align = "center", columns = c(monthly, hours)) |>
+  cols_width(share_bar ~ px(100)) |>
+  tab_footnote(
+    footnote = "An order can include pizzas from more than one category, so category orders add to more than the 21,350 total orders.",
+    locations = cells_column_labels(columns = orders)
+  ) |>
+  tab_footnote(
+    footnote = "Average price per pizza across all sizes (S to XXL).",
+    locations = cells_column_labels(columns = avg_price)
+  ) |>
+  tab_footnote(
+    footnote = "Count of pizzas sold in each hour the restaurant was open, 9 a.m. to 11 p.m.",
+    locations = cells_column_labels(columns = hours)
+  ) |>
+  tab_source_note(source_note = md("Source: `pizzaplace` dataset, {gt} R package. Table: Leeann Lewis-Waddell.")) |>
+  opt_footnote_marks(marks = "letters")
+```
+
+# Why This Table Belongs in My CEP Deliverables
+
+::: callout-note
+## Prompt 3
+
+> Explain why the table is worth adding to your MSDM project written report or presentation slides.
+:::
+
+My CEP objective (AO1) tests whether a redesigned RKR section of *The Collins Concierge* drives more reservations. Once our data comes in, this same table layout will work for it:
+
+-   **Exact numbers and trends together:** a row per newsletter format (image vs. video) can show click rate and reservations as numbers, with a sparkline of weekly results beside them.
+-   **Built for a slide:** title, spanners, and footnotes let the table stand on its own, so the audience understands it without reading the report.
+-   **Timing insight:** the hourly histogram shows *when* demand happens. For a restaurant, that points to when a newsletter or promotion should reach readers.
+-   **Reproducible:** the table is built from code, so it updates the moment new data is added.
+
+# Appendix
+
+-   **GitHub repository:** <https://github.com/lewiswaddell/M05>
+-   **Published report (GitHub Pages):** <https://lewiswaddell.github.io/M05/>
